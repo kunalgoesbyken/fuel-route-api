@@ -164,7 +164,7 @@ postman/           Postman collection with a map visualizer
 | `CACHE_DIR` | `.cache` | file cache location (`default` for throttle counters, `external` for routes and geocodes) |
 | `HTTP_CONNECT_TIMEOUT_SECONDS`, `HTTP_READ_TIMEOUT_SECONDS` | `3.05`, `15` | upstream timeouts |
 | `UPSTREAM_MIN_INTERVAL_SECONDS` | `1` | spacing between calls to the same upstream host; `0` for a self-hosted OSRM |
-| `UPSTREAM_QUEUE_SECONDS` | `5` | how long a request waits for an upstream slot before a 503 |
+| `UPSTREAM_QUEUE_SECONDS` | `1.5` | how long a request waits for an upstream slot before a 503; short, so a burst of uncached requests cannot hold workers |
 | `API_RATE_LIMIT` | `60/minute` | per-IP throttle, protecting the free routing and geocoding services |
 | `TRUSTED_PROXY_COUNT` | `0` | reverse proxies in front of the app; the throttle trusts only that many `X-Forwarded-For` hops |
 | `DJANGO_DEBUG` | `false` | set to `true` for Django debug pages |
@@ -189,7 +189,7 @@ Run in production with any WSGI server, for example `gunicorn config.wsgi --work
 - **Stations sit at town centers.** The price file only gives a town, so every station in a town shares one point, and each stop says `"location_precision": "city_center"`. Exact exits would need about 3,900 geocoder calls, which Nominatim's policy rules out for bulk use.
 - **Same-named towns.** 437 stations are in a town whose name is shared by another town in the same state. The fuel rack picks the right one in 13 of 14 spot checks against the exit in the address; the miss was Holladay, TN, where neither town has a population on record. That is roughly 0.5% of all stations.
 - **Stops near the start.** A station up to 10 miles down the route counts as being at the start, so the plan ignores the few miles driven to reach it.
-- **Free demo servers.** OSRM's and Nominatim's public servers allow one request per second. The client spaces its calls and caches results for 7 days, so repeat trips cost nothing. For production, run your own OSRM (`OSRM_BASE_URL`, `UPSTREAM_MIN_INTERVAL_SECONDS=0`).
+- **Free demo servers.** OSRM's and Nominatim's public servers allow one request per second. The client spaces its calls and caches results for 7 days, so repeat trips cost nothing. That one request per second is shared by all clients, so one client sending many uncached trips can make others get quick 503s. A per-client budget for uncached trips would fix that; a self-hosted OSRM (`OSRM_BASE_URL`, `UPSTREAM_MIN_INTERVAL_SECONDS=0`) removes the limit.
 - **One process vs many.** The file cache and DRF's throttle are fine for one server. With several hosts, point `CACHES` at Redis so the throttle, the upstream spacing and the route cache are shared.
 - **TLS.** `check --deploy` still flags HSTS and the HTTPS redirect, which belong to whatever terminates TLS in front of the app.
 - **Gaps in the price file.** Hawaii has no road connection, Alaska and DC have no stations, and I-5 north of San Francisco has none for 549 miles, so those trips return clear 422 errors.

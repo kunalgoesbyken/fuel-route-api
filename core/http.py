@@ -29,7 +29,9 @@ def get_json(url: str, params: dict[str, Any], service: str) -> Any:
             timeout=(settings.HTTP_CONNECT_TIMEOUT_SECONDS, settings.HTTP_READ_TIMEOUT_SECONDS),
         )
     except requests.RequestException as exc:
-        logger.warning("%s request failed: %r", service, exc)
+        logger.warning(
+            "%s request to %s failed: %s", service, urlsplit(url).netloc, type(exc).__name__
+        )
         raise UpstreamUnavailable(f"{service} could not be reached") from exc
     if response.status_code >= 500 or response.status_code == 429:
         logger.warning("%s returned HTTP %s", service, response.status_code)
