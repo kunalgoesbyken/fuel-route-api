@@ -178,9 +178,10 @@ postman/           Postman collection with a map visualizer
 ```bash
 uv run python manage.py test
 uv run ruff check . && uv run ruff format --check .
+uv run basedpyright
 ```
 
-The tests cover the optimizer (known cases, unreachable routes, and the brute-force comparison) and the API end to end with the routing service stubbed out: a full plan with its map page, a start with no station nearby, a gap longer than the range, an upstream outage, every input error, and HTML errors on the map page. CI runs them on every push.
+The tests cover the optimizer (known cases, unreachable routes, and the brute-force comparison) and the API end to end with the routing service stubbed out: a full plan with its map page, a start with no station nearby, a gap longer than the range, an upstream outage, every input error, and HTML errors on the map page. basedpyright type-checks the code with the Django and DRF stubs. CI runs all of these on every push.
 
 Run in production with any WSGI server, for example `gunicorn config.wsgi --workers 3`.
 

@@ -26,7 +26,7 @@ def brute_force_cost(
                 if trip - stop.mile <= level:
                     answer = min(answer, cost)
                 for ahead in range(index + 1, len(stops)):
-                    gap = stops[ahead].mile - stop.mile
+                    gap = int(stops[ahead].mile - stop.mile)
                     if gap > level:
                         break
                     cheapest[ahead][level - gap] = min(cheapest[ahead][level - gap], cost)

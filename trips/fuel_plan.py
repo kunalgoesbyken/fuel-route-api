@@ -55,10 +55,11 @@ def plan_purchases[T](
         raise FuelUnreachable("No fuel is available at the start of the route")
     finish = _cheapest_finish(stops, trip_miles, vehicle, stop_overhead)
     purchases = []
-    while finish.previous is not None:
-        if finish.bought > EPSILON:
-            purchases.append(Purchase(stops[finish.stop_index], finish.bought))
-        finish = finish.previous
+    arrival: _Arrival | None = finish
+    while arrival is not None and arrival.stop_index is not None:
+        if arrival.bought > EPSILON:
+            purchases.append(Purchase(stops[arrival.stop_index], arrival.bought))
+        arrival = arrival.previous
     return purchases[::-1]
 
 

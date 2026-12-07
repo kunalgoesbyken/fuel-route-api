@@ -107,7 +107,7 @@ def _city_key(row: dict[str, str]) -> CityKey:
 
 def _mean_price(rows: list[dict[str, str]]) -> Decimal:
     prices = [Decimal(row["Retail Price"]) for row in rows]
-    return (sum(prices) / len(prices)).quantize(PRICE_STEP)
+    return (sum(prices, Decimal(0)) / len(prices)).quantize(PRICE_STEP)
 
 
 def _population(place: Place) -> int:

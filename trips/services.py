@@ -146,7 +146,7 @@ def _starting_fuel_price(start: Location) -> StartingFuelPrice:
     nearest = np.argsort(distances)[:STARTING_FUEL_REFERENCE_STATIONS]
     prices = [pump_price(points[index][3]) for index in nearest.tolist()]
     return StartingFuelPrice(
-        price_per_gallon=pump_price(sum(prices) / len(prices)),
+        price_per_gallon=pump_price(sum(prices, Decimal(0)) / len(prices)),
         reference_stations=len(prices),
         farthest_station_miles=float(distances[nearest].max()),
     )
