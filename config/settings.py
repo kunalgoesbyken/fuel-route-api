@@ -65,6 +65,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "trips.exceptions.api_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {"anon": env("API_RATE_LIMIT", "60/minute")},
+    "NUM_PROXIES": int(env("TRUSTED_PROXY_COUNT", "0")),
 }
 
 VEHICLE_RANGE_MILES = float(env("VEHICLE_RANGE_MILES", "500"))

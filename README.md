@@ -145,6 +145,7 @@ postman/           Postman collection with a map visualizer
 | `NOMINATIM_BASE_URL` | `https://nominatim.openstreetmap.org` | geocoding fallback |
 | `EXTERNAL_CACHE_SECONDS` | `604800` | cache lifetime for routes and geocodes |
 | `API_RATE_LIMIT` | `60/minute` | per-IP throttle, protecting the free routing and geocoding services |
+| `TRUSTED_PROXY_COUNT` | `0` | reverse proxies in front of the app; the throttle trusts only that many `X-Forwarded-For` hops |
 | `DJANGO_DEBUG` | `false` | set to `true` for Django debug pages |
 | `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` | dev key, `localhost,127.0.0.1` | set these for any real deployment (the app has no sessions or auth, so the key signs nothing) |
 
