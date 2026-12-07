@@ -1,42 +1,51 @@
 from urllib.parse import urlencode
 
-from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
 from django.urls import reverse
+from rest_framework.renderers import TemplateHTMLRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.errors import DomainError
-from trips.serializers import TripQuerySerializer, trip_payload
+from trips.payloads import trip_payload
+from trips.serializers import TripQuerySerializer
 from trips.services import plan_trip
+
+MAP_TEMPLATE = "trips/map.html"
 
 
 class RoutePlanView(APIView):
     def get(self, request: Request) -> Response:
-        serializer = TripQuerySerializer(data=request.query_params)
-        serializer.is_valid(raise_exception=True)
-        query = serializer.validated_data
+        query = _validated_query(request)
         plan = plan_trip(query["start"], query["finish"])
         return Response(trip_payload(plan, _map_url(request, query)))
 
 
-def route_map(request: HttpRequest) -> HttpResponse:
-    serializer = TripQuerySerializer(data=request.GET)
-    if not serializer.is_valid():
-        return _map_error(request, "Pass both `start` and `finish` query parameters.", 400)
-    query = serializer.validated_data
-    try:
-        plan = plan_trip(query["start"], query["finish"])
-    except DomainError as exc:
-        return _map_error(request, str(exc), exc.status_code)
-    trip = trip_payload(plan, _map_url(request, query))
-    return render(request, "trips/map.html", {"trip": trip})
+class RouteMapView(APIView):
+    renderer_classes = [TemplateHTMLRenderer]
+
+    def get(self, request: Request) -> Response:
+        serializer = TripQuerySerializer(data=request.query_params)
+        if not serializer.is_valid():
+            return _map_error("Pass both `start` and `finish` query parameters.", 400)
+        query = serializer.validated_data
+        try:
+            plan = plan_trip(query["start"], query["finish"])
+        except DomainError as exc:
+            return _map_error(str(exc), exc.status_code)
+        trip = trip_payload(plan, _map_url(request, query))
+        return Response({"trip": trip}, template_name=MAP_TEMPLATE)
 
 
-def _map_url(request: HttpRequest, query: dict) -> str:
+def _validated_query(request: Request) -> dict:
+    serializer = TripQuerySerializer(data=request.query_params)
+    serializer.is_valid(raise_exception=True)
+    return serializer.validated_data
+
+
+def _map_url(request: Request, query: dict) -> str:
     return request.build_absolute_uri(f"{reverse('route-map')}?{urlencode(query)}")
 
 
-def _map_error(request: HttpRequest, message: str, status: int) -> HttpResponse:
-    return render(request, "trips/map.html", {"error": message}, status=status)
+def _map_error(message: str, status: int) -> Response:
+    return Response({"error": message}, status=status, template_name=MAP_TEMPLATE)

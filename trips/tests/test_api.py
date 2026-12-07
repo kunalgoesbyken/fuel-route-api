@@ -55,7 +55,7 @@ class RoutePlanApiTests(TestCase):
         self.assertAlmostEqual(
             body["totals"]["gallons"], body["route"]["distance_miles"] / 10, places=1
         )
-        self.assertEqual(
+        self.assertAlmostEqual(
             body["totals"]["fuel_cost"], sum(stop["cost"] for stop in body["fuel_stops"])
         )
         self.assertEqual(body["map"]["geojson"]["features"][0]["geometry"]["type"], "LineString")

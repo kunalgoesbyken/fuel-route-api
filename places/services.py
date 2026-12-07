@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -5,6 +6,7 @@ from core.errors import DomainError
 from places.keys import place_key
 from places.models import Place
 from places.nominatim import geocode_us
+from places.selectors import is_known_state, place_by_key, places_in_box
 
 NEARBY_PLACE_DEGREES = 0.3
 STATE_CODE_LENGTH = 2
@@ -65,9 +67,9 @@ def _from_gazetteer(text: str) -> Location | None:
     state = state.strip().upper()
     if not separator or len(state) != STATE_CODE_LENGTH or not state.isalpha():
         return None
-    if not Place.objects.filter(state=state).exists():
+    if not is_known_state(state):
         raise LocationOutsideUSA(f"'{state}' in '{text}' is not a US state code")
-    place = Place.objects.filter(key=place_key(city), state=state).first()
+    place = place_by_key(place_key(city), state)
     if place is None:
         return None
     return Location(text, str(place), place.latitude, place.longitude, LocationSource.GAZETTEER)
@@ -87,12 +89,12 @@ def _from_nominatim(text: str) -> Location | None:
 
 
 def _nearest_place(latitude: float, longitude: float) -> Place | None:
-    candidates = Place.objects.filter(
-        latitude__range=(latitude - NEARBY_PLACE_DEGREES, latitude + NEARBY_PLACE_DEGREES),
-        longitude__range=(longitude - NEARBY_PLACE_DEGREES, longitude + NEARBY_PLACE_DEGREES),
-    )
+    longitude_scale = math.cos(math.radians(latitude))
     return min(
-        candidates,
-        key=lambda place: (place.latitude - latitude) ** 2 + (place.longitude - longitude) ** 2,
+        places_in_box(latitude, longitude, NEARBY_PLACE_DEGREES),
+        key=lambda place: (
+            (place.latitude - latitude) ** 2
+            + ((place.longitude - longitude) * longitude_scale) ** 2
+        ),
         default=None,
     )

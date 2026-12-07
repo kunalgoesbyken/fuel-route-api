@@ -49,15 +49,16 @@ The response (trimmed):
   "finish": { "query": "Los Angeles, CA", "label": "Los Angeles, CA", "latitude": 34.05223, "longitude": -118.24368, "source": "gazetteer" },
   "route":  { "distance_miles": 2015.9, "duration_hours": 35.41, "source": "osrm" },
   "vehicle": { "range_miles": 500.0, "miles_per_gallon": 10.0, "tank_gallons": 50.0 },
+  "planning": { "starts_with_empty_tank": true, "corridor_miles": 10.0, "planning_range_miles": 480.0, "stop_overhead_dollars": 25.0 },
   "fuel_stops": [
     { "number": 1, "opis_id": 73127, "name": "Gas N Wash", "address": "I-55, EXIT 285", "city": "Chicago", "state": "IL",
       "latitude": 41.85003, "longitude": -87.65005, "price_per_gallon": 3.399,
       "route_mile": 0.0, "off_route_miles": 0.0, "gallons": 32.2, "cost": 109.45 },
     { "number": 2, "opis_id": 70333, "name": "KWIK STAR #932", "address": "I-80, EXIT 143 & CR-S14", "city": "Altoona", "state": "IA",
       "latitude": 41.64416, "longitude": -93.46466, "price_per_gallon": 2.959,
-      "route_mile": 322.0, "off_route_miles": 1.5, "gallons": 50.0, "cost": 147.95 }
+      "route_mile": 322.0, "off_route_miles": 1.5, "gallons": 48.0, "cost": 142.03 }
   ],
-  "totals": { "stops": 5, "gallons": 201.59, "fuel_cost": 641.94, "average_price_per_gallon": 3.184 },
+  "totals": { "stops": 5, "gallons": 201.59, "fuel_cost": 643.01, "average_price_per_gallon": 3.19 },
   "map": {
     "url": "http://127.0.0.1:8000/api/v1/route/map/?start=Chicago%2C+IL&finish=Los+Angeles%2C+CA",
     "geojson": { "type": "FeatureCollection", "features": ["route LineString", "start, finish and fuel stop Points"] }
@@ -65,7 +66,7 @@ The response (trimmed):
 }
 ```
 
-`route.source` is `osrm` when the routing service was called and `cache` when it was not. `start.source` and `finish.source` show how each location was resolved.
+`route.source` is `osrm` when the routing service was called and `cache` when it was not. `start.source` and `finish.source` show how each location was resolved. `planning` lists the assumptions behind the plan. Each stop's `cost` is `gallons × price_per_gallon`, using the pump price to a tenth of a cent, and `fuel_cost` is the sum of the stops.
 
 The map comes back in two forms: `map.geojson`, ready for any map library, and `map.url`, a Leaflet page with the route, numbered stops and a summary.
 
@@ -79,7 +80,8 @@ Errors have the shape `{ "error": "<code>", "detail": "<message>" }`.
 | 422 | `location_not_found` | nothing in the USA matches the text |
 | 422 | `location_outside_usa` | coordinates outside the USA, or a non-US region code such as `Toronto, ON` |
 | 422 | `route_not_found` | no road route exists, for example from Honolulu |
-| 422 | `fuel_unreachable` | no station near the start, or a gap longer than 500 miles with no station |
+| 422 | `fuel_unreachable` | no station near the start, or a stretch longer than the planning range with no station |
+| 429 | throttled | more than `API_RATE_LIMIT` requests (default 60 per minute per IP) |
 | 503 | `upstream_unavailable` | the routing or geocoding service is down or rate-limiting |
 
 ## How it works
@@ -101,7 +103,9 @@ start, finish ──► resolve_location ──► fetch_route (OSRM, cached) �
 
 The truck leaves with an **empty tank**, so the total covers every mile of the trip. Stations within the corridor distance of the start count as being at the start.
 
-Buying only on price gives the cheapest bill, but in practice it means a lot of stops. On Chicago to Los Angeles it stops 19 times, sometimes for 0.1 gallons to save 2 cents. So every stop also carries a fixed cost, `FUEL_STOP_OVERHEAD_DOLLARS` (default $25, standing for the time and detour of pulling off the highway). The plan minimizes the total of fuel plus stop costs. With the default, Chicago to Los Angeles takes 5 stops and costs $641.94. With 0, it takes 19 stops and costs $611.42.
+A station can sit up to 10 miles off the route, so reaching it and getting back can add up to 20 miles. To make sure the truck never runs dry, the plan keeps legs to the range minus twice the corridor: 480 of the 500 miles.
+
+Buying only on price gives the cheapest bill, but in practice it means a lot of stops. On Chicago to Los Angeles it stops 19 times, sometimes for 0.1 gallons to save 2 cents. So every stop also carries a fixed cost, `FUEL_STOP_OVERHEAD_DOLLARS` (default $25, standing for the time and detour of pulling off the highway). The plan minimizes the total of fuel plus stop costs. With the default, Chicago to Los Angeles takes 5 stops and costs $643.01. With 0, it takes 19 stops and costs $612.38. The overhead only shapes the plan: the `fuel_cost` returned is the money spent on fuel.
 
 The solver is exact. It rests on a known property of this problem ([Khuller, Malekian, Mestre, *To fill or not to fill*, 2007](https://doi.org/10.1007/978-3-540-75520-3_48)): between two stops in an optimal plan, you either fill the tank (when the next stop is pricier) or buy just enough to arrive at the next stop empty (when it is cheaper). That means the fuel left on arrival can only take a few values, so a dynamic program over stations finds the true minimum. `trips/tests/test_fuel_plan.py` checks the result against brute force on 1,500 random routes with different ranges, prices and stop costs.
 
@@ -111,13 +115,19 @@ The code is organized by domain, not by layer. Views stay thin, business logic l
 
 ```
 config/            settings (all tunables come from env vars), urls
-core/              DomainError and its JSON handler, shared HTTP client with timeout and User-Agent
-places/            US gazetteer: Place model, resolve_location (coordinates / gazetteer / Nominatim)
+core/              DomainError (plain Python) and the shared HTTP client with timeout and User-Agent
+places/            US gazetteer: Place model, selectors, resolve_location (coordinates / gazetteer / Nominatim)
   management/commands/build_places.py   GeoNames US.zip -> data/us_places.csv.gz
   management/commands/load_places.py    data/us_places.csv.gz -> database
 stations/          FuelStation model, selectors, load_stations (dedupe + geocode the price file)
 routing/           OSRM client with cache, path geometry (resample, corridor search)
-trips/             the API: plan_trip service, fuel optimizer, serializers, views, map template, tests
+trips/             the API
+  services.py      plan_trip: resolve -> route -> stations near the route -> optimizer
+  fuel_plan.py     the optimizer, pure Python with no Django imports
+  serializers.py   request validation; payloads.py builds the response
+  views.py         JSON view and map view (both DRF, GET only, throttled); exceptions.py maps DomainError to JSON
+  templates/       Leaflet map page
+  tests/
 data/              the provided price file and the prepared gazetteer
 postman/           Postman collection with a map visualizer
 ```
@@ -134,7 +144,9 @@ postman/           Postman collection with a map visualizer
 | `OSRM_BASE_URL` | `https://router.project-osrm.org` | point at your own OSRM for production use |
 | `NOMINATIM_BASE_URL` | `https://nominatim.openstreetmap.org` | geocoding fallback |
 | `EXTERNAL_CACHE_SECONDS` | `604800` | cache lifetime for routes and geocodes |
-| `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | dev values | set these for any real deployment |
+| `API_RATE_LIMIT` | `60/minute` | per-IP throttle, protecting the free routing and geocoding services |
+| `DJANGO_DEBUG` | `false` | set to `true` for Django debug pages |
+| `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` | dev key, `localhost,127.0.0.1` | set these for any real deployment (the app has no sessions or auth, so the key signs nothing) |
 
 ## Tests
 
@@ -148,7 +160,7 @@ The tests cover the optimizer (known cases, unreachable routes, and the brute-fo
 ## Limits and trade-offs
 
 - **Stations sit at city centers.** The price file only gives a city, so `off_route_miles` is approximate, and every station in a town shares one point. A geocoder could place each exit exactly, but that means one-time calls for about 3,900 towns, and the plan would barely change.
-- **The fuel bill ignores detours.** Driving to a station up to 10 miles off the route is not counted. The corridor limit keeps that small.
+- **The fuel bill ignores detours.** The fuel used driving to a station off the route is not added to the bill. The 480-mile planning range keeps the truck safe, and the corridor limit keeps the extra fuel small.
 - **The public OSRM and Nominatim servers are best-effort demo services.** The cache keeps traffic low. For production, run your own OSRM instance (`OSRM_BASE_URL`).
 - **Alaska and Hawaii.** Hawaii has no road connection, and the price file has no Alaska stations, so those trips return clear 422 errors.
 

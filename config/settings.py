@@ -9,7 +9,7 @@ def env(name: str, default: str) -> str:
 
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key")
-DEBUG = env("DJANGO_DEBUG", "true").lower() == "true"
+DEBUG = env("DJANGO_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 INSTALLED_APPS = [
@@ -62,7 +62,9 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
-    "EXCEPTION_HANDLER": "core.errors.api_exception_handler",
+    "EXCEPTION_HANDLER": "trips.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {"anon": env("API_RATE_LIMIT", "60/minute")},
 }
 
 VEHICLE_RANGE_MILES = float(env("VEHICLE_RANGE_MILES", "500"))

@@ -64,7 +64,7 @@
     const pin = (text, extraClass) => L.divIcon({ className: "", html: `<div class="pin ${extraClass}" style="width:26px;height:26px">${text}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
     const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const describe = (p) => p.kind === "fuel_stop"
-      ? `<b>${p.number}. ${escape(p.name)}</b><br>${escape(p.address)}<br>${escape(p.city)}, ${p.state}<br>$${p.price_per_gallon}/gal · ${p.gallons} gal · $${p.cost}`
+      ? `<b>${p.number}. ${escape(p.name)}</b><br>${escape(p.address)}<br>${escape(p.city)}, ${escape(p.state)}<br>$${p.price_per_gallon}/gal · ${p.gallons} gal · $${p.cost}`
       : `<b>${p.kind}</b><br>${escape(p.label)}`;
     const layer = L.geoJSON(geojson, {
       style: { color: getComputedStyle(document.documentElement).getPropertyValue("--route"), weight: 4 },

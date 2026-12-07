@@ -15,6 +15,25 @@ CENT = Decimal("0.01")
 
 
 @dataclass(frozen=True)
+class PlanningRules:
+    vehicle: Vehicle
+    corridor_miles: float
+    stop_overhead_dollars: float
+
+    @property
+    def planning_range_miles(self) -> float:
+        return self.vehicle.range_miles - 2 * self.corridor_miles
+
+    @classmethod
+    def from_settings(cls) -> "PlanningRules":
+        return cls(
+            vehicle=Vehicle(settings.VEHICLE_RANGE_MILES, settings.VEHICLE_MILES_PER_GALLON),
+            corridor_miles=settings.FUEL_CORRIDOR_MILES,
+            stop_overhead_dollars=settings.FUEL_STOP_OVERHEAD_DOLLARS,
+        )
+
+
+@dataclass(frozen=True)
 class RouteStation:
     station: FuelStation
     route_mile: float
@@ -23,7 +42,7 @@ class RouteStation:
 
 @dataclass(frozen=True)
 class FuelStop:
-    location: RouteStation
+    route_station: RouteStation
     gallons: float
     cost: Decimal
 
@@ -35,7 +54,7 @@ class TripPlan:
     route: Route
     path: np.ndarray
     distance_miles: float
-    vehicle: Vehicle
+    rules: PlanningRules
     stops: list[FuelStop]
 
     @property
@@ -48,25 +67,27 @@ class TripPlan:
 
 
 def plan_trip(start_query: str, finish_query: str) -> TripPlan:
-    vehicle = Vehicle(settings.VEHICLE_RANGE_MILES, settings.VEHICLE_MILES_PER_GALLON)
+    rules = PlanningRules.from_settings()
     start = resolve_location(start_query)
     finish = resolve_location(finish_query)
     route = fetch_route(start.coordinates, finish.coordinates)
     path, path_miles = resample(route.points, settings.ROUTE_SAMPLE_MILES)
     distance_miles = float(path_miles[-1])
-    options = _fuel_options(path, path_miles, settings.FUEL_CORRIDOR_MILES)
     purchases = plan_purchases(
-        options, distance_miles, vehicle, settings.FUEL_STOP_OVERHEAD_DOLLARS
+        _fuel_options(path, path_miles, rules.corridor_miles),
+        distance_miles,
+        Vehicle(rules.planning_range_miles, rules.vehicle.miles_per_gallon),
+        rules.stop_overhead_dollars,
     )
     stops = [
         FuelStop(
-            location=purchase.option.item,
+            route_station=purchase.option.item,
             gallons=purchase.gallons,
-            cost=_cost(purchase.gallons, purchase.option.item.station.price_per_gallon),
+            cost=_cost(purchase.gallons, purchase.option.item.station.pump_price),
         )
         for purchase in purchases
     ]
-    return TripPlan(start, finish, route, path, distance_miles, vehicle, stops)
+    return TripPlan(start, finish, route, path, distance_miles, rules, stops)
 
 
 def _fuel_options(
@@ -81,8 +102,8 @@ def _fuel_options(
     stations = stations_by_id(ids[indexes].tolist())
     return [
         FuelOption(
-            mile=_departure_mile(float(mile), corridor_miles),
-            price=float(stations[station_id].price_per_gallon),
+            mile=_planning_mile(float(mile), corridor_miles),
+            price=float(stations[station_id].pump_price),
             item=RouteStation(stations[station_id], float(mile), float(offset)),
         )
         for station_id, mile, offset in zip(
@@ -91,7 +112,7 @@ def _fuel_options(
     ]
 
 
-def _departure_mile(route_mile: float, corridor_miles: float) -> float:
+def _planning_mile(route_mile: float, corridor_miles: float) -> float:
     return 0.0 if route_mile <= corridor_miles else route_mile
 
 

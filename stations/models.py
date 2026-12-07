@@ -1,4 +1,8 @@
+from decimal import Decimal
+
 from django.db import models
+
+PUMP_PRICE_STEP = Decimal("0.001")
 
 
 class FuelStation(models.Model):
@@ -17,3 +21,7 @@ class FuelStation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.city}, {self.state})"
+
+    @property
+    def pump_price(self) -> Decimal:
+        return self.price_per_gallon.quantize(PUMP_PRICE_STEP)
