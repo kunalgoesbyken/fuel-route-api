@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if trip %}{{ trip.start.label }} → {{ trip.finish.label }}{% else %}Fuel route{% endif %}</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root { --ink: #16202a; --muted: #5b6875; --line: #e3e7eb; --accent: #0b6e4f; --route: #1f5fbf; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+    body { display: grid; grid-template-columns: 360px 1fr; }
+    aside { overflow-y: auto; border-right: 1px solid var(--line); padding: 20px; background: #fff; }
+    #map { height: 100%; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    .muted { color: var(--muted); }
+    .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+    .totals div { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+    .totals b { display: block; font-size: 17px; }
+    ol { list-style: none; padding: 0; margin: 0; }
+    li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .badge { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+    .cost { text-align: right; font-variant-numeric: tabular-nums; }
+    .error { grid-column: 1 / -1; padding: 40px; }
+    .pin { background: var(--accent); color: #fff; border: 2px solid #fff; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+    .end { background: var(--ink); }
+    @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; } aside { order: 2; } }
+  </style>
+</head>
+<body>
+{% if error %}
+  <main class="error"><h1>Could not plan this trip</h1><p class="muted">{{ error }}</p></main>
+{% else %}
+  <aside>
+    <h1>{{ trip.start.label }} → {{ trip.finish.label }}</h1>
+    <div class="muted">{{ trip.route.distance_miles }} mi · {{ trip.route.duration_hours }} h driving · {{ trip.vehicle.range_miles|floatformat:0 }} mi range · {{ trip.vehicle.miles_per_gallon|floatformat:0 }} mpg</div>
+    <div class="totals">
+      <div><span class="muted">Fuel cost</span><b>${{ trip.totals.fuel_cost }}</b></div>
+      <div><span class="muted">Gallons</span><b>{{ trip.totals.gallons }}</b></div>
+      <div><span class="muted">Stops</span><b>{{ trip.totals.stops }}</b></div>
+    </div>
+    <ol>
+      {% for stop in trip.fuel_stops %}
+      <li>
+        <span class="badge">{{ stop.number }}</span>
+        <span><b>{{ stop.name }}</b><br><span class="muted">{{ stop.city }}, {{ stop.state }} · mile {{ stop.route_mile }} · ${{ stop.price_per_gallon }}/gal</span></span>
+        <span class="cost">${{ stop.cost }}<br><span class="muted">{{ stop.gallons }} gal</span></span>
+      </li>
+      {% endfor %}
+    </ol>
+  </aside>
+  <div id="map"></div>
+  {{ trip.map.geojson|json_script:"trip-geojson" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    const geojson = JSON.parse(document.getElementById("trip-geojson").textContent);
+    const map = L.map("map");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors · routing by OSRM",
+    }).addTo(map);
+    const pin = (text, extraClass) => L.divIcon({ className: "", html: `<div class="pin ${extraClass}" style="width:26px;height:26px">${text}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+    const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const describe = (p) => p.kind === "fuel_stop"
+      ? `<b>${p.number}. ${escape(p.name)}</b><br>${escape(p.address)}<br>${escape(p.city)}, ${p.state}<br>$${p.price_per_gallon}/gal · ${p.gallons} gal · $${p.cost}`
+      : `<b>${p.kind}</b><br>${escape(p.label)}`;
+    const layer = L.geoJSON(geojson, {
+      style: { color: getComputedStyle(document.documentElement).getPropertyValue("--route"), weight: 4 },
+      pointToLayer: (feature, latlng) => {
+        const p = feature.properties;
+        const icon = p.kind === "fuel_stop" ? pin(p.number, "") : pin(p.kind === "start" ? "A" : "B", "end");
+        return L.marker(latlng, { icon, zIndexOffset: p.kind === "fuel_stop" ? 100 : 0 });
+      },
+      onEachFeature: (feature, marker) => feature.geometry.type === "Point" && marker.bindPopup(describe(feature.properties)),
+    }).addTo(map);
+    map.fitBounds(layer.getBounds(), { padding: [24, 24] });
+  </script>
+{% endif %}
+</body>
+</html>

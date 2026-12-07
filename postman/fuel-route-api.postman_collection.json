@@ -1,0 +1,315 @@
+{
+  "info": {
+    "name": "Fuel Route API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Plans the cheapest fuel stops between two US locations. Open the Visualize tab on any 200 response to see the map."
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 200) {",
+          "  pm.test(\"responds in under 2 seconds\", () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+          "  pm.test(\"fuel cost equals the sum of the stops\", () => {",
+          "    const body = pm.response.json();",
+          "    const sum = body.fuel_stops.reduce((total, stop) => total + stop.cost, 0);",
+          "    pm.expect(body.totals.fuel_cost).to.be.closeTo(sum, 0.01);",
+          "  });",
+          "  const template = `",
+          "    <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\">",
+          "    <div style=\"font:13px system-ui;margin-bottom:6px\">{{summary}}</div>",
+          "    <div id=\"map\" style=\"height:540px\"></div>",
+          "    <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>",
+          "    <script>",
+          "      pm.getData((error, data) => {",
+          "        const map = L.map(\"map\");",
+          "        L.tileLayer(\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\", { attribution: \"&copy; OpenStreetMap\" }).addTo(map);",
+          "        const layer = L.geoJSON(data.geojson, {",
+          "          style: { color: \"#1f5fbf\", weight: 4 },",
+          "          onEachFeature: (feature, marker) => {",
+          "            const p = feature.properties;",
+          "            if (feature.geometry.type !== \"Point\") return;",
+          "            marker.bindPopup(p.kind === \"fuel_stop\" ? p.number + \". \" + p.name + \" $\" + p.price_per_gallon + \"/gal, \" + p.gallons + \" gal, $\" + p.cost : p.kind + \": \" + p.label);",
+          "          },",
+          "        }).addTo(map);",
+          "        map.fitBounds(layer.getBounds());",
+          "      });",
+          "    </script>`;",
+          "  const body = pm.response.json();",
+          "  pm.visualizer.set(template, {",
+          "    geojson: body.map.geojson,",
+          "    summary: `${body.route.distance_miles} mi, ${body.totals.stops} stops, $${body.totals.fuel_cost} for ${body.totals.gallons} gal`,",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Chicago to Los Angeles",
+      "request": {
+        "method": "GET",
+        "description": "City, state inputs resolve from the local gazetteer, so the only external call is one OSRM route.",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Chicago, IL&finish=Los Angeles, CA",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Chicago, IL"
+            },
+            {
+              "key": "finish",
+              "value": "Los Angeles, CA"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "New York to Miami",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=New York, NY&finish=Miami, FL",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "New York, NY"
+            },
+            {
+              "key": "finish",
+              "value": "Miami, FL"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Seattle to Miami (8 stops)",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Seattle, WA&finish=Miami, FL",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Seattle, WA"
+            },
+            {
+              "key": "finish",
+              "value": "Miami, FL"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Coordinates input",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=40.7128,-74.0060&finish=34.0522,-118.2437",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "40.7128,-74.0060"
+            },
+            {
+              "key": "finish",
+              "value": "34.0522,-118.2437"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Street address input (Nominatim fallback)",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=1600 Pennsylvania Ave NW, Washington, DC&finish=Austin, TX",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "1600 Pennsylvania Ave NW, Washington, DC"
+            },
+            {
+              "key": "finish",
+              "value": "Austin, TX"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Short trip",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Dallas, TX&finish=Fort Worth, TX",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Dallas, TX"
+            },
+            {
+              "key": "finish",
+              "value": "Fort Worth, TX"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Error: location outside the USA",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Toronto, ON&finish=Denver, CO",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Toronto, ON"
+            },
+            {
+              "key": "finish",
+              "value": "Denver, CO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Error: no road route",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Honolulu, HI&finish=Denver, CO",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Honolulu, HI"
+            },
+            {
+              "key": "finish",
+              "value": "Denver, CO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Error: missing finish",
+      "request": {
+        "method": "GET",
+        "description": "",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Denver, CO",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Denver, CO"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
