@@ -1,9 +1,10 @@
 from decimal import Decimal
 
 from places.services import Location
-from trips.services import FuelStop, TripPlan
+from trips.services import FuelStop, StartingFuel, TripPlan
 
 COORDINATE_DECIMALS = 5
+STATION_LOCATION_PRECISION = "city_center"
 
 
 def trip_payload(plan: TripPlan, map_url: str) -> dict:
@@ -23,11 +24,12 @@ def trip_payload(plan: TripPlan, map_url: str) -> dict:
             "tank_gallons": plan.rules.vehicle.tank_gallons,
         },
         "planning": {
-            "starts_with_empty_tank": True,
+            "starts_with_empty_tank": plan.starting_fuel is None,
             "corridor_miles": plan.rules.corridor_miles,
             "planning_range_miles": plan.rules.planning_range_miles,
             "stop_overhead_dollars": plan.rules.stop_overhead_dollars,
         },
+        "starting_fuel": _starting_fuel(plan.starting_fuel),
         "fuel_stops": stops,
         "totals": {
             "stops": len(plan.stops),
@@ -63,8 +65,21 @@ def _stop(number: int, fuel_stop: FuelStop) -> dict:
         "price_per_gallon": station.pump_price,
         "route_mile": round(fuel_stop.route_station.route_mile, 1),
         "off_route_miles": round(fuel_stop.route_station.off_route_miles, 1),
-        "gallons": round(fuel_stop.gallons, 2),
+        "location_precision": STATION_LOCATION_PRECISION,
+        "gallons": fuel_stop.gallons,
         "cost": fuel_stop.cost,
+    }
+
+
+def _starting_fuel(starting_fuel: StartingFuel | None) -> dict | None:
+    if starting_fuel is None:
+        return None
+    return {
+        "gallons": starting_fuel.gallons,
+        "price_per_gallon": starting_fuel.price.price_per_gallon,
+        "cost": starting_fuel.cost,
+        "priced_from_stations": starting_fuel.price.reference_stations,
+        "farthest_station_miles": round(starting_fuel.price.farthest_station_miles, 1),
     }
 
 

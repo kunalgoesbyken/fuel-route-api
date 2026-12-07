@@ -18,9 +18,10 @@
         "exec": [
           "if (pm.response.code === 200) {",
           "  pm.test(\"responds in under 2 seconds\", () => pm.expect(pm.response.responseTime).to.be.below(2000));",
-          "  pm.test(\"fuel cost equals the sum of the stops\", () => {",
+          "  pm.test(\"fuel cost equals the starting fuel plus the stops\", () => {",
           "    const body = pm.response.json();",
-          "    const sum = body.fuel_stops.reduce((total, stop) => total + stop.cost, 0);",
+          "    const start = body.starting_fuel ? body.starting_fuel.cost : 0;",
+          "    const sum = body.fuel_stops.reduce((total, stop) => total + stop.cost, start);",
           "    pm.expect(body.totals.fuel_cost).to.be.closeTo(sum, 0.01);",
           "  });",
           "  const template = `",
@@ -47,6 +48,12 @@
           "  pm.visualizer.set(template, {",
           "    geojson: body.map.geojson,",
           "    summary: `${body.route.distance_miles} mi, ${body.totals.stops} stops, $${body.totals.fuel_cost} for ${body.totals.gallons} gal`,",
+          "  });",
+          "} else {",
+          "  pm.test(\"error body has a code and a detail\", () => {",
+          "    const body = pm.response.json();",
+          "    pm.expect(body.error).to.be.a(\"string\");",
+          "    pm.expect(body.detail).to.be.a(\"string\");",
           "  });",
           "}"
         ]
@@ -229,6 +236,35 @@
       }
     },
     {
+      "name": "No station near the start",
+      "request": {
+        "method": "GET",
+        "description": "The price file has no station within 10 miles of Los Angeles, so the fuel already in the tank is priced at the average of the 5 nearest stations (starting_fuel).",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=Los Angeles, CA&finish=Phoenix, AZ",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "Los Angeles, CA"
+            },
+            {
+              "key": "finish",
+              "value": "Phoenix, AZ"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "Error: location outside the USA",
       "request": {
         "method": "GET",
@@ -281,6 +317,35 @@
             {
               "key": "finish",
               "value": "Denver, CO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Error: gap in the price list",
+      "request": {
+        "method": "GET",
+        "description": "The price file has no station on I-5 for the first 549 miles north of San Francisco, more than a full tank.",
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=San Francisco, CA&finish=Seattle, WA",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "route",
+            ""
+          ],
+          "query": [
+            {
+              "key": "start",
+              "value": "San Francisco, CA"
+            },
+            {
+              "key": "finish",
+              "value": "Seattle, WA"
             }
           ]
         }

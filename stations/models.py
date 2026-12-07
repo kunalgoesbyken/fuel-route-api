@@ -5,6 +5,10 @@ from django.db import models
 PUMP_PRICE_STEP = Decimal("0.001")
 
 
+def pump_price(price_per_gallon: Decimal) -> Decimal:
+    return price_per_gallon.quantize(PUMP_PRICE_STEP)
+
+
 class FuelStation(models.Model):
     opis_id = models.PositiveIntegerField(unique=True)
     name = models.CharField(max_length=200)
@@ -24,4 +28,4 @@ class FuelStation(models.Model):
 
     @property
     def pump_price(self) -> Decimal:
-        return self.price_per_gallon.quantize(PUMP_PRICE_STEP)
+        return pump_price(self.price_per_gallon)

@@ -4,12 +4,12 @@ from enum import StrEnum
 
 from core.errors import DomainError
 from places.keys import place_key
-from places.models import Place
 from places.nominatim import geocode_us
-from places.selectors import is_known_state, place_by_key, places_in_box
+from places.selectors import is_known_state, place_by_key, place_coordinates_in_box
 
 NEARBY_PLACE_DEGREES = 0.3
 STATE_CODE_LENGTH = 2
+US_COUNTRY_NAMES = {"us", "usa", "u.s.", "u.s.a.", "united states", "united states of america"}
 
 
 class LocationNotFound(DomainError):
@@ -40,11 +40,18 @@ class Location:
 
 
 def resolve_location(query: str) -> Location:
-    text = " ".join(query.split())
+    text = _without_country(" ".join(query.split()))
     location = _from_coordinates(text) or _from_gazetteer(text) or _from_nominatim(text)
     if location is None:
         raise LocationNotFound(f"Could not find a US location for '{text}'")
     return location
+
+
+def _without_country(text: str) -> str:
+    head, separator, country = text.rpartition(",")
+    if separator and country.strip().casefold() in US_COUNTRY_NAMES:
+        return head.strip()
+    return text
 
 
 def _from_coordinates(text: str) -> Location | None:
@@ -58,7 +65,8 @@ def _from_coordinates(text: str) -> Location | None:
     nearest = _nearest_place(latitude, longitude)
     if nearest is None:
         raise LocationOutsideUSA(f"'{text}' is not inside the USA")
-    label = f"{latitude:.5f}, {longitude:.5f} (near {nearest})"
+    name, state = nearest
+    label = f"{latitude:.5f}, {longitude:.5f} (near {name}, {state})"
     return Location(text, label, latitude, longitude, LocationSource.COORDINATES)
 
 
@@ -88,13 +96,13 @@ def _from_nominatim(text: str) -> Location | None:
     )
 
 
-def _nearest_place(latitude: float, longitude: float) -> Place | None:
+def _nearest_place(latitude: float, longitude: float) -> tuple[str, str] | None:
     longitude_scale = math.cos(math.radians(latitude))
-    return min(
-        places_in_box(latitude, longitude, NEARBY_PLACE_DEGREES),
+    nearest = min(
+        place_coordinates_in_box(latitude, longitude, NEARBY_PLACE_DEGREES),
         key=lambda place: (
-            (place.latitude - latitude) ** 2
-            + ((place.longitude - longitude) * longitude_scale) ** 2
+            (place[2] - latitude) ** 2 + ((place[3] - longitude) * longitude_scale) ** 2
         ),
         default=None,
     )
+    return None if nearest is None else (nearest[0], nearest[1])

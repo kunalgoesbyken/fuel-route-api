@@ -31,4 +31,4 @@ class Command(BaseCommand):
             )
             for batch in batched(places, BATCH_SIZE):
                 Place.objects.bulk_create(batch)
-        self.stdout.write(f"Loaded {Place.objects.count()} place keys")
+        self.stdout.write(f"Loaded {Place.objects.count()} places")

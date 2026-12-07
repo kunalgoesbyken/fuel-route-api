@@ -52,7 +52,7 @@ def plan_purchases[T](
         return []
     stops = _cheapest_per_mile(options)
     if not stops or stops[0].mile > EPSILON:
-        raise FuelUnreachable("No fuel station near the start; the truck starts with an empty tank")
+        raise FuelUnreachable("No fuel is available at the start of the route")
     finish = _cheapest_finish(stops, trip_miles, vehicle, stop_overhead)
     purchases = []
     while finish.previous is not None:
@@ -109,7 +109,8 @@ def _cheapest_finish[T](
         return min(finishes, key=lambda arrival: arrival.cost)
     stranded_at = max(stop.mile for stop, reached in zip(stops, arrivals, strict=True) if reached)
     raise FuelUnreachable(
-        f"No fuel station within {vehicle.range_miles:g} miles after route mile {stranded_at:.0f}"
+        f"The price list has no fuel station within {vehicle.range_miles:g} miles "
+        f"after route mile {stranded_at:.0f}"
     )
 
 

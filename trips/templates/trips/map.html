@@ -41,6 +41,13 @@
       <div><span class="muted">Stops</span><b>{{ trip.totals.stops }}</b></div>
     </div>
     <ol>
+      {% if trip.starting_fuel %}
+      <li>
+        <span class="badge">A</span>
+        <span><b>Fuel in the tank at the start</b><br><span class="muted">No station near the start · priced at the {{ trip.starting_fuel.priced_from_stations }} nearest stations · ${{ trip.starting_fuel.price_per_gallon }}/gal</span></span>
+        <span class="cost">${{ trip.starting_fuel.cost }}<br><span class="muted">{{ trip.starting_fuel.gallons }} gal</span></span>
+      </li>
+      {% endif %}
       {% for stop in trip.fuel_stops %}
       <li>
         <span class="badge">{{ stop.number }}</span>
